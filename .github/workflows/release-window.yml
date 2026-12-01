@@ -19,6 +19,10 @@
 #     schedule:
 #       - cron: "47 12 * * 2"
 #         timezone: America/New_York
+#       - cron: "17 13 * * 2"         # retries: GitHub delays and drops scheduled runs under load
+#         timezone: America/New_York
+#       - cron: "17 15 * * 2"
+#         timezone: America/New_York
 #   permissions: {}
 #   jobs:
 #     window:

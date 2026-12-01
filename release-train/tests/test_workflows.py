@@ -89,6 +89,33 @@ class DocumentedCaller(unittest.TestCase):
                 self.assertIn("pull-requests: read", body)
 
 
+class DocumentedReopenSchedule(unittest.TestCase):
+    """The reopen job lifts a freeze that has ended, so it must run on Tuesday after 12:30 New York
+    time, and more than once: GitHub delays scheduled runs under load and may drop them (on
+    2026-12-01 neither enrolled repository had run the 12:47 one by 13:00)."""
+
+    def schedules(self):
+        readme = (ROOT / "release-train" / "README.md").read_text(encoding="utf-8")
+        header = "\n".join(l[1:] for l in WINDOW.read_text(encoding="utf-8").splitlines() if l.startswith("#"))
+        out = []
+        for name, text in (("README.md", readme), ("release-window.yml header", header)):
+            block = re.search(r"schedule:\n(.*?)\n\s*permissions:", text, re.S)
+            self.assertIsNotNone(block, f"{name}: no schedule block in the documented caller")
+            out.append((name, re.findall(r'- cron: "(\d+) (\d+) \* \* (\S+)"[^\n]*\n\s*timezone: America/New_York', block.group(1))))
+        return out
+
+    def test_reopen_runs_on_tuesday_after_the_freeze_more_than_once(self):
+        schedules = self.schedules()
+        self.assertEqual(len(schedules), 2, "one documented caller in the README and one in the workflow header")
+        for name, crons in schedules:
+            with self.subTest(name):
+                self.assertGreaterEqual(len(crons), 2, "at least one retry after the first reopen run")
+                for minute, hour, dow in crons:
+                    self.assertEqual(dow, "2", "reopen runs on Tuesday")
+                    self.assertGreater(int(hour) * 60 + int(minute), 12 * 60 + 30, "after the freeze ends at 12:30")
+                    self.assertNotIn(int(minute), (0, 30), "off the busy :00 and :30 marks")
+
+
 class Schedules(unittest.TestCase):
     def test_every_cron_has_a_step_and_a_timezone(self):
         text = TRAIN.read_text(encoding="utf-8")
