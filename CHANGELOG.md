@@ -7,6 +7,11 @@ and callers pin `go-release.yml@<commit>  # vX.Y.Z`.
 
 ### Fixed
 
+- The documented `release-window.yml` caller schedules the `reopen` run three times on Tuesday, at
+  12:47, 13:17 and 15:17 New York time, where it ran once. GitHub delays scheduled runs under load and
+  may drop them: on 2026-12-01 neither enrolled repository had run the 12:47 one by 13:00, so pull
+  requests from the freeze kept a red window check after it lifted. A later run finds nothing red and
+  does nothing. `DocumentedReopenSchedule` guards the documented schedule (#45).
 - The documented `release-window.yml` caller (README and the workflow's header) now grants its `window`
   job `actions: write` and `pull-requests: read`. GitHub checks the called workflow's `reopen` job against
   the caller job too, so without the grant the release window check never started (`startup_failure`).
