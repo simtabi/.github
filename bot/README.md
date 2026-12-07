@@ -67,8 +67,10 @@ On GitHub Free a **private** repository cannot read organisation secrets and nee
 > them, so the ceiling moved with the app rather than ahead of it. It still has **no `workflows: write`**, by
 > design: this app's key is organisation-level, and that permission within reach of every workflow in the
 > estate would let a release job rewrite the CI that gates it. So a pull request touching `.github/workflows/`
-> is never merged by this token — leave those to `@dependabot merge`, which Dependabot performs with its own
-> credentials. The gate is still dry-run until `DEPENDABOT_MERGE_APPLY` is set; it has never merged anything.
+> is never merged by this token: merge those with the personal `gh` login
+> (`gh pr merge <n> --squash --match-head-commit <sha>`); `@dependabot merge` was retired by GitHub on
+> 2026-01-27. `DEPENDABOT_MERGE_APPLY` has been `true` since 2026-11-04; the live runs of 2026-11-10 and
+> 2026-11-17 merged nothing (every pull request was held or skipped).
 
 `ceiling` is the app's own permission set and must match the manifest in `github-apps`. A job that needs a
 new permission adds it to the manifest, the ceiling and the job in the same change, and each org approves the

@@ -133,9 +133,9 @@ Both workflows ship as dry runs.
 > `GET /users/{login}` answers 200 for all three deleted orgs here, so it cannot be used for this —
 > `GET /orgs/{login}` and `GET /user/orgs` are the endpoints that tell the truth.
 
-**Prerequisite for the merge gate, met on 2026-11-03:** `refresh-bot` holds **checks: read** and **statuses: read**, because `merge.py` reads `commits/{sha}/check-runs` and `/status`. All 10 orgs approved them, and `bot/policy.json`'s `ceiling` was widened only after that — widening it first makes every run answer 422. The gate is still dry-run: it runs only where `DEPENDABOT_MERGE_APPLY` is `true`, and no repository variable sets it, so it has never merged anything.
+**Prerequisite for the merge gate, met on 2026-11-03:** `refresh-bot` holds **checks: read** and **statuses: read**, because `merge.py` reads `commits/{sha}/check-runs` and `/status`. All 10 orgs approved them, and `bot/policy.json`'s `ceiling` was widened only after that — widening it first makes every run answer 422. It applies only where `DEPENDABOT_MERGE_APPLY` is `true`, which `simtabi/.github` has set since 2026-11-04; the live runs of 2026-11-10 and 2026-11-17 merged nothing (every pull request was held or skipped).
 
-The gate also has no **workflows: write**, deliberately: its key is organisation-level, and a `workflows: write` credential within reach of every workflow in the estate would let a release job rewrite the CI that gates it. So a Dependabot pull request that touches `.github/workflows/` — the `github-actions` ecosystem, roughly half the volume — is never merged by this token. Use `@dependabot merge` on those, which Dependabot performs with its own credentials.
+The gate also has no **workflows: write**, deliberately: its key is organisation-level, and a `workflows: write` credential within reach of every workflow in the estate would let a release job rewrite the CI that gates it. So a Dependabot pull request that touches `.github/workflows/` — the `github-actions` ecosystem, roughly half the volume — is never merged by this token. Merge those with the personal `gh` login (`gh pr merge <n> --squash --match-head-commit <sha>`); `@dependabot merge` was retired by GitHub on 2026-01-27 and is now ignored.
 
 ## The personal account
 

@@ -17,8 +17,9 @@ name: Dependabot merge gate
 #
 # refresh-bot has no workflows:write, deliberately: its key is organisation-level, and that permission
 # within reach of every workflow in the estate would let a release job rewrite the CI that gates it. So a
-# pull request touching .github/workflows/ is never merged by this token; leave those to
-# `@dependabot merge`, which Dependabot performs with its own credentials.
+# pull request touching .github/workflows/ is never merged by this token: merge those with the personal
+# gh login (`gh pr merge <n> --squash --match-head-commit <sha>`). `@dependabot merge` was retired by
+# GitHub on 2026-01-27 and is now ignored.
 
 on:
   schedule:
@@ -98,9 +99,9 @@ jobs:
         with:
           persist-credentials: false
 
-      # bot/policy.json `dependabot-merge`: contents + pull-requests write to merge, workflows write
-      # because GitHub refuses an app merge that changes .github/workflows/ (github-actions updates are
-      # the default policy's auto-merged ecosystem), checks + statuses read for the head SHA's results.
+      # bot/policy.json `dependabot-merge`: contents + pull-requests write to merge, checks + statuses
+      # read for the head SHA's results. No workflows write (see the header), so GitHub refuses this
+      # token's merge of any pull request that changes .github/workflows/.
       - name: Mint a token for ${{ matrix.org }}
         id: token
         uses: ./.github/actions/bot-token
