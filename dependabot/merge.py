@@ -24,6 +24,10 @@ import common  # noqa: E402
 DEPENDABOT = "dependabot[bot]"
 OK_CONCLUSIONS = frozenset({"success", "neutral", "skipped"})
 TEST_LIKE = re.compile(r"test|pest|phpunit|pytest|jest|vitest|spec", re.I)
+# A github-actions update changes .github/workflows/, and GitHub refuses that merge from a token without
+# workflows:write, which refresh-bot deliberately lacks. Such a pull request that is otherwise ready is
+# held with this reason and labelled with policy["merge"]["manual-label"] for a merge by hand.
+HAND_MERGE = "ready, but changes .github/workflows/: merge by hand"
 
 # Dependabot's branch directory per ecosystem -> the policy's ecosystem name.
 BRANCH_ECOSYSTEMS = {
@@ -147,7 +151,10 @@ def decide(pr, checks, statuses, floor, policy):
 
     if pr.get("mergeable_state") != "clean":
         return False, f"mergeable_state is {pr.get('mergeable_state')!r}"
-    return True, f"{eco} {kind} ({how}); {len(checks)} checks green, floor {need}"
+    summary = f"{eco} {kind} ({how}); {len(checks)} checks green, floor {need}"
+    if eco == "github-actions":
+        return False, f"{HAND_MERGE}; {summary}"
+    return True, summary
 
 
 # ---- I/O ----------------------------------------------------------------------------------------
@@ -281,6 +288,16 @@ def main(argv=None, gh=None):
             ok, reason = decide(pr, check_runs(gh, repo, pr["head_sha"]),
                                 commit_statuses(gh, repo, pr["head_sha"]), floors[repo], policy)
             action = "hold"
+            if not ok and reason.startswith(HAND_MERGE):
+                label = policy["merge"]["manual-label"]
+                action = "would label"
+                if label in pr["labels"]:
+                    action = "labelled"
+                elif opts.apply:
+                    # Adding a label the repository lacks creates it, so no separate label call.
+                    gh.run(["api", "-X", "POST", f"repos/{repo}/issues/{number}/labels",
+                            "-f", f"labels[]={label}"])
+                    action = "labelled"
             if ok:
                 action = "would merge"
                 if opts.apply:
