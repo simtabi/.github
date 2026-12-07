@@ -40,7 +40,10 @@ COMPOSER_MINOR = dict(head_ref="dependabot/composer/laravel/framework-13.2.0",
 class DecideTest(unittest.TestCase):
     # (label, pr kwargs, checks, statuses, floor, policy, expected merge, reason fragment)
     CASES = [
-        ("actions patch, all green", {}, GREEN3, [], 3, POLICY, True, "github-actions patch"),
+        ("actions patch, all green, held for a hand merge", {}, GREEN3, [], 3, POLICY, False, merge.HAND_MERGE),
+        ("actions patch is never merged at any level", {}, GREEN3, [], 3, policy(default="minor"), False,
+         "github-actions patch"),
+        ("composer patch under the default level", COMPOSER_PATCH, GREEN3, [], 3, POLICY, True, "composer patch"),
         ("failing check", {}, GREEN3[:2] + [{"name": "static analysis", "status": "completed", "conclusion": "failure"}],
          [], 3, POLICY, False, "failing: static analysis=failure"),
         ("pending check", {}, GREEN3[:2] + [{"name": "static analysis", "status": "in_progress", "conclusion": None}],
@@ -51,9 +54,9 @@ class DecideTest(unittest.TestCase):
          False, "failing: GitGuardian=failure"),
         ("neutral and skipped are fine", {}, green("tests", "lint") + [
             {"name": "docs", "status": "completed", "conclusion": "skipped"},
-            {"name": "scorecard", "status": "completed", "conclusion": "neutral"}], [], 4, POLICY, True, "4 checks"),
+            {"name": "scorecard", "status": "completed", "conclusion": "neutral"}], [], 4, POLICY, False, "4 checks"),
         ("below floor", {}, GREEN3, [], 5, POLICY, False, "3 check runs reported, floor is 5"),
-        ("no floor, test-like check present", {}, green("tests (8.4)"), [], None, POLICY, True, "floor 1"),
+        ("no floor, test-like check present", COMPOSER_PATCH, green("tests (8.4)"), [], None, POLICY, True, "floor 1"),
         ("no floor, no test-like check", {}, green("lint"), [], None, POLICY, False, "no test-like check"),
         ("no floor, no checks at all", {}, [], [], None, POLICY, False, "0 check runs reported, floor is 1"),
         ("hold label", {"labels": ["dependencies", "automerge:hold"]}, GREEN3, [], 3, POLICY, False, "held by label"),
@@ -68,17 +71,17 @@ class DecideTest(unittest.TestCase):
          GREEN3, [], 3, policy(default="minor"), False, "major update"),
         ("actions group counts as minor", {"head_ref": "dependabot/github_actions/github-actions-minor-and-patch-1a2b",
                                            "title": "chore(actions): bump the github-actions-minor-and-patch group with 3 updates"},
-         GREEN3, [], 3, POLICY, True, "group github-actions-minor-and-patch"),
+         GREEN3, [], 3, POLICY, False, "group github-actions-minor-and-patch"),
         ("composer group under actions-only", {"head_ref": "dependabot/composer/composer-minor-and-patch-1a2b",
                                                "title": "deps(composer): bump the composer-minor-and-patch group with 2 updates"},
-         GREEN3, [], 3, POLICY, False, "composer minor not allowed by merge policy 'actions'"),
+         GREEN3, [], 3, policy(default="actions"), False, "composer minor not allowed by merge policy 'actions'"),
         ("composer group under minor", {"head_ref": "dependabot/composer/composer-minor-and-patch-1a2b",
                                         "title": "deps(composer): bump the composer-minor-and-patch group across 1 directory with 2 updates"},
          GREEN3, [], 3, policy(default="minor"), True, "composer minor"),
         ("foreign group name is not trusted", {"head_ref": "dependabot/composer/minor-and-patch-1a2b",
                                                "title": "Bump the minor-and-patch group with 2 updates"},
          GREEN3, [], 3, policy(default="minor"), False, "not the policy group"),
-        ("actions-only rejects composer patch", COMPOSER_PATCH, GREEN3, [], 3, POLICY, False,
+        ("actions-only rejects composer patch", COMPOSER_PATCH, GREEN3, [], 3, policy(default="actions"), False,
          "composer patch not allowed by merge policy 'actions'"),
         ("repo override to patch accepts composer patch", COMPOSER_PATCH, GREEN3, [], 3,
          policy(overrides={"laranail/emojis": "patch"}), True, "composer patch"),
@@ -153,11 +156,36 @@ class MainTest(unittest.TestCase):
         self.assertEqual(merge.main(["--owner", "laranail"], gh=gh), 0)
         self.assertEqual(gh.runs, [])
 
+    def composer_routes(self):
+        routes = self.routes()
+        routes["repos/laranail/emojis/pulls/7"] = {
+            "title": COMPOSER_PATCH["title"], "head": {"ref": COMPOSER_PATCH["head_ref"], "sha": "abc"},
+            "draft": False, "mergeable_state": "clean", "labels": []}
+        return routes
+
     def test_apply_merges_pinned_to_head(self):
-        gh = FakeGh(self.routes())
+        gh = FakeGh(self.composer_routes())
         self.assertEqual(merge.main(["--owner", "laranail", "--apply"], gh=gh), 0)
         self.assertEqual(gh.runs, [["pr", "merge", "7", "--repo", "laranail/emojis", "--squash",
                                     "--match-head-commit", "abc"]])
+
+    def test_apply_labels_a_ready_actions_pr_instead_of_merging(self):
+        gh = FakeGh(self.routes())
+        self.assertEqual(merge.main(["--owner", "laranail", "--apply"], gh=gh), 0)
+        self.assertEqual(gh.runs, [["api", "-X", "POST", "repos/laranail/emojis/issues/7/labels",
+                                    "-f", "labels[]=automerge:manual"]])
+
+    def test_dry_run_does_not_label(self):
+        gh = FakeGh(self.routes())
+        self.assertEqual(merge.main(["--owner", "laranail"], gh=gh), 0)
+        self.assertEqual(gh.runs, [])
+
+    def test_an_already_labelled_actions_pr_is_not_labelled_again(self):
+        routes = self.routes()
+        routes["repos/laranail/emojis/pulls/7"]["labels"] = [{"name": "automerge:manual"}]
+        gh = FakeGh(routes)
+        self.assertEqual(merge.main(["--owner", "laranail", "--apply"], gh=gh), 0)
+        self.assertEqual(gh.runs, [])
 
     def test_client_account_refused(self):
         with self.assertRaises(ValueError):

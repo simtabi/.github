@@ -33,9 +33,10 @@ Every run prints a table and appends it to the job summary: for the reconciler `
 | `labels` | `["dependencies"]` | Applied to every Dependabot pull request. |
 | `commit-message-prefix` | per ecosystem | `chore(actions)`, `deps(composer)`, `deps(npm)`, … |
 | `groups` | `{ecosystem}-minor-and-patch`, minor + patch | One grouped pull request per ecosystem; majors stay one each. |
-| `merge.default` | `actions` | `off`, `actions`, `patch` or `minor`; see below. |
+| `merge.default` | `patch` | `off`, `actions`, `patch` or `minor`; see below. Raised from `actions` on 2026-12-07: at `actions` the gate could merge nothing, because every update it allowed changes `.github/workflows/`. |
 | `merge.overrides` | `{}` | `"owner/repo"` or `"owner/*"` → a merge level. |
 | `merge.hold-label` | `automerge:hold` | A pull request carrying it is never merged by the gate. |
+| `merge.manual-label` | `automerge:manual` | Added by the gate to a ready `github-actions` pull request, which its token cannot merge (no `workflows: write`). Merge it by hand: `gh pr merge <n> --squash --match-head-commit <sha>`. |
 | `merge.majors` | `never` | Fixed. Majors are never merged automatically, whatever the level. |
 | `local-block` | `# >>> local (kept by the generator)` … `# <<< local` | Repository-specific entries the generator keeps verbatim at the end of `updates:`. |
 
@@ -135,7 +136,7 @@ Both workflows ship as dry runs.
 
 **Prerequisite for the merge gate, met on 2026-11-03:** `refresh-bot` holds **checks: read** and **statuses: read**, because `merge.py` reads `commits/{sha}/check-runs` and `/status`. All 10 orgs approved them, and `bot/policy.json`'s `ceiling` was widened only after that — widening it first makes every run answer 422. It applies only where `DEPENDABOT_MERGE_APPLY` is `true`, which `simtabi/.github` has set since 2026-11-04; the live runs of 2026-11-10 and 2026-11-17 merged nothing (every pull request was held or skipped).
 
-The gate also has no **workflows: write**, deliberately: its key is organisation-level, and a `workflows: write` credential within reach of every workflow in the estate would let a release job rewrite the CI that gates it. So a Dependabot pull request that touches `.github/workflows/` — the `github-actions` ecosystem, roughly half the volume — is never merged by this token. Merge those with the personal `gh` login (`gh pr merge <n> --squash --match-head-commit <sha>`); `@dependabot merge` was retired by GitHub on 2026-01-27 and is now ignored.
+The gate also has no **workflows: write**, deliberately: its key is organisation-level, and a `workflows: write` credential within reach of every workflow in the estate would let a release job rewrite the CI that gates it. So a Dependabot pull request that touches `.github/workflows/` — the `github-actions` ecosystem, roughly half the volume — is never merged by this token. Merge those with the personal `gh` login (`gh pr merge <n> --squash --match-head-commit <sha>`); `@dependabot merge` was retired by GitHub on 2026-01-27 and is now ignored. The gate holds such a pull request once it is otherwise ready, and labels it `automerge:manual` so the hand merges are easy to find.
 
 ## The personal account
 

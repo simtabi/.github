@@ -68,9 +68,10 @@
   ]
  },
  "merge": {
-  "default": "actions",
+  "default": "patch",
   "overrides": {},
   "hold-label": "automerge:hold",
+  "manual-label": "automerge:manual",
   "majors": "never"
  },
  "local-block": {
