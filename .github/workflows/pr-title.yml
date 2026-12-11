@@ -1,0 +1,76 @@
+name: PR title check
+
+# Fails a pull request whose title names something its own diff does not touch. A squash merge
+# takes its subject from the title (squash_merge_commit_title=PR_TITLE), so a title that
+# misdescribes the change becomes a commit message on the default branch that misdescribes it
+# for good, and amending it afterwards means rewriting a merged commit on a branch whose ruleset
+# forbids non-fast-forward updates. Logic and the measured case behind it: pr-title/check.py.
+#
+# Call it from a repository's own CI:
+#
+#   jobs:
+#     title:
+#       uses: simtabi/.github/.github/workflows/pr-title.yml@main
+#
+# Read-only, no token minted, nothing written. A pull request carrying the exempt label passes
+# with a note, so a title that is right and a rule that is wrong is one label away.
+
+on:
+  workflow_call:
+    inputs:
+      exempt-label:
+        description: Label that skips the check
+        type: string
+        default: "title-check:exempt"
+      warn-only:
+        description: Report but never fail, for a repository adopting the check
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  title:
+    name: title describes its diff
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      # The caller's own tree: its .github/workflows are what decide whether a word in the title
+      # names an action this repository actually uses.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # simtabi/.github is public, so this needs no token.
+      - name: Check out the shared check
+        uses: actions/checkout@v7
+        with:
+          repository: simtabi/.github
+          path: .simtabi-github
+          persist-credentials: false
+
+      - name: List the changed files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh api "repos/$REPO/pulls/$PR/files" --paginate --jq '.[].filename' > changed-files.txt
+          echo "changed files: $(wc -l < changed-files.txt)"
+
+      # The title and the labels are attacker-controllable text, so they travel as environment
+      # values and never as `${{ }}` inside the script.
+      - name: Check the title against the diff
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          EXEMPT_LABEL: ${{ inputs.exempt-label }}
+          WARN_ONLY: ${{ inputs.warn-only }}
+        run: |
+          args=(--title "$TITLE" --changed-files changed-files.txt --root .
+                --labels "$LABELS" --exempt-label "$EXEMPT_LABEL")
+          if [ "$WARN_ONLY" = "true" ]; then args+=(--warn-only); fi
+          python3 .simtabi-github/pr-title/check.py "${args[@]}"
