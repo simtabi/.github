@@ -21,7 +21,10 @@ and callers pin `go-release.yml@<commit>  # vX.Y.Z`.
   deletes: each candidate carries its pull request and whether every file it changed is already
   byte-identical on the default branch, and the owner prunes with `--delete --apply`. An
   unreadable diff is never reported as prunable, and a sweep that inspects zero repositories or
-  zero branches fails as a floor breach instead of reporting a clean estate. It mints the
+  zero branches fails as a floor breach instead of reporting a clean estate. A blob lookup that
+  does not answer — a rate limit, a 5xx, an expired token — is `UNREADABLE` rather than absent,
+  checked before the blob comparison and never folded into it: two failed reads would otherwise
+  compare equal, read as identical to the default branch, and make an outage delete a branch. It mints the
   existing read-only `estate-read` grant rather than a second policy entry with the same
   permissions. Repositories it cannot sweep — archived, forked, empty, policy-excluded — are
   reported with their reason rather than dropped. First real run, 2026-12-10 over `simtabi`: 67

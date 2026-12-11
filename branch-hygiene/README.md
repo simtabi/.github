@@ -25,10 +25,20 @@ already byte-identical on the default branch:
 | Verdict | Meaning |
 |---|---|
 | `prunable` | closed without merging, and every changed file matches the default branch, so nothing unique is at stake |
-| `review` | closed without merging, but it holds a file the default branch does not have — **or its diff could not be read**, which is never treated as safe |
+| `review` | closed without merging, but it holds a file the default branch does not have, **or its diff could not be read, or a blob lookup did not answer on both refs** — none of which is ever treated as safe |
 | `keep` | not a `dependabot/*` branch, or its pull request is open, merged, or absent |
 
 A branch with no pull request at all is kept: there is no evidence to delete it on.
+
+**A failed read is not an answer.** `_blob` returns `UNREADABLE` — a sentinel distinct from
+`None`, which means the file is genuinely not on that ref — whenever the call does not answer: a
+rate limit, a 5xx, an expired token, a network drop. `classify` checks for it *before* comparing
+blobs and never folds it into the comparison, because two failed lookups would otherwise compare
+equal, the branch would read as identical to the default branch, and `--delete --apply` would
+remove it. **A mid-sweep rate limit was enough to turn an outage into a deletion.** Only a blob
+read successfully on *both* refs can make a branch prunable; `gh api` prints its error JSON on
+stdout and exits non-zero, so the exit status is the only thing that discriminates a 404 from a
+rate limit.
 
 ## Running it
 
@@ -83,11 +93,15 @@ branches cannot be a real reading.
 
 ## Tests
 
-`python3 -m unittest discover -s branch-hygiene/tests -v` — 17 cases, run by `ci.yml`, including
+`python3 -m unittest discover -s branch-hygiene/tests -v` — 26 cases, run by `ci.yml`, including
 a negative control proving `classify` can return each of its three verdicts and an end-to-end
 sweep of `main()`'s `--owner` path. Proven able to fail on 2026-12-10 three times: by letting an
 unreadable diff read as prunable, by removing the repository floor, and by handing `main()` the
 API's repository objects instead of their names.
+
+`AnOutageIsNotAnAnswer` and `BlobReads` cover the fail-closed rule, each proven red twice over:
+once by making `_blob` report a failure as absence again, and once by folding the unreadable
+check back into the blob comparison.
 
 That last one is not hypothetical. The `--owner` path crashed on its first live run with
 `AttributeError: 'dict' object has no attribute 'split'`, because `common.list_repos` returns the

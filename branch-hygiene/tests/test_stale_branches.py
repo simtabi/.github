@@ -112,6 +112,100 @@ class Verdicts(unittest.TestCase):
         self.assertEqual(verdict, sb.REVIEW)
 
 
+class AnOutageIsNotAnAnswer(unittest.TestCase):
+    """A failed read must never read as "identical", because the verdict drives a deletion.
+
+    `_blob` returned `None` for every failure, so two failed lookups compared equal, the branch
+    read as identical to the default branch, and `--delete --apply` would have removed it. A rate
+    limit mid-sweep was enough. An outage reads as unavailable, never as not-found.
+    """
+
+    def test_both_refs_unreadable_is_review_not_prunable(self):
+        verdict, reason = sb.classify(
+            branch(
+                "dependabot/npm_and_yarn/x",
+                pr=sb.PullRequest(1, "closed", merged=False),
+                changed={"package.json": sb.UNREADABLE},
+            ),
+            {"package.json": sb.UNREADABLE},
+        )
+        self.assertEqual(verdict, sb.REVIEW)
+        self.assertIn("could not be read", reason)
+        self.assertIn("package.json", reason)
+
+    def test_the_branch_side_unreadable_is_review(self):
+        verdict, _ = sb.classify(
+            branch(
+                "dependabot/x",
+                pr=sb.PullRequest(2, "closed", merged=False),
+                changed={"go.mod": sb.UNREADABLE},
+            ),
+            {"go.mod": "abc123"},
+        )
+        self.assertEqual(verdict, sb.REVIEW)
+
+    def test_the_default_side_unreadable_is_review(self):
+        verdict, _ = sb.classify(
+            branch(
+                "dependabot/x",
+                pr=sb.PullRequest(3, "closed", merged=False),
+                changed={"go.mod": "abc123"},
+            ),
+            {"go.mod": sb.UNREADABLE},
+        )
+        self.assertEqual(verdict, sb.REVIEW)
+
+    def test_one_unreadable_path_among_readable_ones_still_blocks_pruning(self):
+        verdict, reason = sb.classify(
+            branch(
+                "dependabot/x",
+                pr=sb.PullRequest(4, "closed", merged=False),
+                changed={"a": "same", "b": sb.UNREADABLE, "c": "same"},
+            ),
+            {"a": "same", "b": "same", "c": "same"},
+        )
+        self.assertEqual(verdict, sb.REVIEW)
+        self.assertIn("b", reason)
+
+    def test_the_sentinel_is_not_none_and_not_a_sha(self):
+        # The negative control: if UNREADABLE were None or "", the guard above would be
+        # indistinguishable from the absent-file case it must not be confused with.
+        self.assertIsNotNone(sb.UNREADABLE)
+        self.assertNotEqual(sb.UNREADABLE, "")
+        self.assertNotEqual(sb.UNREADABLE, None)
+        self.assertIsNot(sb.UNREADABLE, None)
+
+
+class BlobReads(unittest.TestCase):
+    """`_blob` must report a failed call as unreadable, never as absence."""
+
+    class Gh:
+        def __init__(self, returncode, stdout):
+            self.returncode = returncode
+            self.stdout = stdout
+
+        def run(self, args, input_text=None, check=True):
+            import types
+
+            return types.SimpleNamespace(returncode=self.returncode, stdout=self.stdout, stderr="")
+
+    def test_a_successful_read_returns_the_sha(self):
+        self.assertEqual(sb._blob(self.Gh(0, "deadbeef\n"), "o/r", "f", "ref"), "deadbeef")
+
+    def test_a_non_zero_exit_is_unreadable(self):
+        # gh prints its 404 JSON on stdout and exits non-zero, so the body discriminates nothing
+        # and only the status does.
+        body = '{"message":"Not Found","status":"404"}'
+        self.assertIs(sb._blob(self.Gh(1, body), "o/r", "f", "ref"), sb.UNREADABLE)
+
+    def test_empty_output_is_unreadable(self):
+        self.assertIs(sb._blob(self.Gh(0, "\n"), "o/r", "f", "ref"), sb.UNREADABLE)
+
+    def test_a_json_body_where_a_sha_was_asked_for_is_unreadable(self):
+        body = '{"message":"API rate limit exceeded"}'
+        self.assertIs(sb._blob(self.Gh(0, body), "o/r", "f", "ref"), sb.UNREADABLE)
+
+
 class Floors(unittest.TestCase):
     """This report's normal answer is "nothing found", so it must drive its own controls."""
 

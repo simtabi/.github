@@ -45,6 +45,25 @@ PRUNABLE = "prunable"
 REVIEW = "review"
 KEEP = "keep"
 
+
+class _Unreadable:
+    """A lookup that did not answer: rate limit, 5xx, expired token, network.
+
+    Distinct from `None`, which means the file is genuinely not on that ref. Conflating the two
+    is how an outage turns into a deletion: two failed reads compare equal, the branch reads as
+    identical to the default branch, and `--delete --apply` removes it. An outage must read as
+    *unavailable*, never as not-found.
+    """
+
+    __slots__ = ()
+
+    def __repr__(self) -> str:  # pragma: no cover - diagnostics only
+        return "<unreadable>"
+
+
+#: Returned by `_blob` when the API did not answer.
+UNREADABLE = _Unreadable()
+
 DEFAULT_PREFIX = "dependabot/"
 
 
@@ -82,6 +101,23 @@ def classify(branch: Branch, default_blobs: dict[str, str], prefix: str = DEFAUL
         # A closed pull request changed something. An empty mapping means the diff could not
         # be read, and an unreadable diff must never read as "safe to delete".
         return REVIEW, f"#{pr.number} closed unmerged, but its diff could not be read"
+
+    unreadable = sorted(
+        path
+        for path in branch.changed_files
+        if branch.changed_files[path] is UNREADABLE
+        or default_blobs.get(path) is UNREADABLE
+    )
+    if unreadable:
+        # Checked before the comparison, and never folded into it: two UNREADABLE values must
+        # not be allowed to compare equal and read as "identical".
+        shown = ", ".join(unreadable[:3])
+        more = "" if len(unreadable) <= 3 else f" (+{len(unreadable) - 3} more)"
+        return (
+            REVIEW,
+            f"#{pr.number} closed unmerged, but {shown}{more} could not be read on both refs, "
+            "so nothing is proven about it",
+        )
 
     differing = [
         path
@@ -171,15 +207,28 @@ def _changed_files(gh, repo: str, number: int) -> dict[str, str]:
     return blobs
 
 
-def _blob(gh, repo: str, path: str, ref: str) -> str | None:
+def _blob(gh, repo: str, path: str, ref: str):
+    """The blob sha of `path` at `ref`; `None` if absent; `UNREADABLE` if the call failed.
+
+    `gh api` prints its error JSON on **stdout** and exits non-zero, so neither the body nor an
+    empty check discriminates a 404 from a rate limit — only the exit status says the call did
+    not answer, and this treats every non-zero exit as unreadable. That is deliberately
+    conservative: a file the branch added and the default branch lacks then reads as unreadable
+    rather than absent, which lands on the same `review` verdict it already had. Only a blob read
+    successfully on both refs can make a branch prunable.
+    """
     quoted = path.replace("/", "%2F")
     result = gh.run(
         ["api", f"repos/{repo}/contents/{quoted}?ref={ref}", "--jq", ".sha"],
         check=False,
     )
     if result.returncode != 0:
-        return None
-    return result.stdout.strip() or None
+        return UNREADABLE
+    sha = result.stdout.strip()
+    if not sha or sha.startswith("{"):
+        # Exit 0 with no sha, or with a JSON body where a sha was asked for: not an answer.
+        return UNREADABLE
+    return sha
 
 
 def collect(gh, repos: list[str], prefix: str = DEFAULT_PREFIX) -> Report:
