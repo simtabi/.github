@@ -33,6 +33,39 @@ jobs:
         run: python3 -m unittest discover -s go-release/tests -v
       - name: Release train tests
         run: python3 -m unittest discover -s release-train/tests -v
+      - name: Pull request title check tests
+        run: python3 -m unittest discover -s pr-title/tests -v
+      - name: Branch hygiene tests
+        run: python3 -m unittest discover -s branch-hygiene/tests -v
+
+  title:
+    name: title describes its diff
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: List the changed files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh api "repos/$REPO/pulls/$PR/files" --paginate --jq '.[].filename' > changed-files.txt
+          echo "changed files: $(wc -l < changed-files.txt)"
+      # Attacker-controllable text, so both travel as environment values, never inside the script.
+      - name: Check the title against the diff
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: |
+          python3 pr-title/check.py --title "$TITLE" --changed-files changed-files.txt \
+            --root . --labels "$LABELS"
 
   actionlint:
     name: actionlint

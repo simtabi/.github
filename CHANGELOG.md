@@ -5,6 +5,32 @@ and callers pin `go-release.yml@<commit>  # vX.Y.Z`.
 
 ## [Unreleased]
 
+### Added
+
+- `pr-title.yml`, a reusable check that fails a pull request whose title names a file, path or
+  action its own diff does not touch. A squash merge takes its subject from the title, so such a
+  title becomes a permanent commit message on the default branch that misdescribes the change,
+  and amending it needs a history rewrite the branch ruleset forbids. Measured 2026-12-10:
+  `simtabi/get-installer-admin`'s `af7c35b` reads "Advance the action-gh-release pin to v3.0.5"
+  over an npm lockfile diff. Both rules read the repository's own `uses:` references rather than
+  a word list, an exempt label passes a title that is right, and `ci.yml` runs the check on this
+  repository's own pull requests from the pull request's own copy of the script. `pr-title/README.md`.
+- `branch-hygiene.yml`, a weekly report of `dependabot/*` branches left behind by a pull request
+  that closed without merging — which `delete_branch_on_merge` does not cover, and which
+  Dependabot cleans up only when Dependabot itself closed the pull request. It reports and never
+  deletes: each candidate carries its pull request and whether every file it changed is already
+  byte-identical on the default branch, and the owner prunes with `--delete --apply`. An
+  unreadable diff is never reported as prunable, and a sweep that inspects zero repositories or
+  zero branches fails as a floor breach instead of reporting a clean estate. A blob lookup that
+  does not answer — a rate limit, a 5xx, an expired token — is `UNREADABLE` rather than absent,
+  checked before the blob comparison and never folded into it: two failed reads would otherwise
+  compare equal, read as identical to the default branch, and make an outage delete a branch. It mints the
+  existing read-only `estate-read` grant rather than a second policy entry with the same
+  permissions. Repositories it cannot sweep — archived, forked, empty, policy-excluded — are
+  reported with their reason rather than dropped. First real run, 2026-12-10 over `simtabi`: 67
+  repositories and 113 branches inspected, 64 skipped, **5 prunable and 1 for review**, none
+  deleted. `branch-hygiene/README.md`.
+
 ### Fixed
 
 - The documented `release-window.yml` caller schedules the `reopen` run three times on Tuesday, at

@@ -30,7 +30,7 @@
             "permissions": {"contents": "write", "pull-requests": "write"}
         },
         "estate-read": {
-            "why": "Read an organisation's repositories to audit them: ichava's estate-check, laranail's audit-private-default-branches. Read-only, every repository of the owner, because the point is to find the ones nobody listed.",
+            "why": "Read an organisation's repositories to audit them: ichava's estate-check, laranail's audit-private-default-branches. Also branch-hygiene.yml, whose sweep reads each repository's branches, its default branch and the pull request behind every dependabot/* branch, and reports what a closed-unmerged pull request left behind; it deletes nothing, so read-only is the whole grant it needs. Read-only, every repository of the owner, because the point is to find the ones nobody listed.",
             "owners": "*",
             "permissions": {"contents": "read", "pull-requests": "read"}
         },
