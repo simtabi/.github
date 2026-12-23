@@ -21,9 +21,6 @@ maintaining it.
 
 Every project here started as an itch we had to scratch:
 
-- [probaci](https://github.com/simtabi/probaci) — because "fix CI" commits
-  shouldn't exist. It runs your CI checks locally, in containers, before you
-  push.
 - [osaat](https://github.com/simtabi/osaat) — for the day someone asks, "what
   exactly is installed on this machine?" It audits and backs up applications
   on macOS, Linux, and Unix.
