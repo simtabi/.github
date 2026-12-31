@@ -251,6 +251,66 @@
         "ORG": "simbi-prjs-int"
       },
       "pull_request": {}
+    },
+    "mukorahq": {
+      "security": {
+        "SUBJECT": "the open-source projects in the [mukorahq](https://github.com/mukorahq) organization",
+        "SCOPE": "in this organization",
+        "EXTRA": ""
+      },
+      "support": {
+        "DOCS_EXTRA": ""
+      },
+      "code_of_conduct": {},
+      "contributing": {
+        "ORG_LABEL": "mukorahq"
+      },
+      "issue_bug": {},
+      "issue_feature": {},
+      "issue_config": {
+        "ORG": "mukorahq"
+      },
+      "pull_request": {}
+    },
+    "bandaridev": {
+      "security": {
+        "SUBJECT": "the open-source projects in the [bandaridev](https://github.com/bandaridev) organization",
+        "SCOPE": "in this organization",
+        "EXTRA": ""
+      },
+      "support": {
+        "DOCS_EXTRA": ""
+      },
+      "code_of_conduct": {},
+      "contributing": {
+        "ORG_LABEL": "bandaridev"
+      },
+      "issue_bug": {},
+      "issue_feature": {},
+      "issue_config": {
+        "ORG": "bandaridev"
+      },
+      "pull_request": {}
+    },
+    "zebegna": {
+      "security": {
+        "SUBJECT": "the open-source projects in the [zebegna](https://github.com/zebegna) organization",
+        "SCOPE": "in this organization",
+        "EXTRA": ""
+      },
+      "support": {
+        "DOCS_EXTRA": ""
+      },
+      "code_of_conduct": {},
+      "contributing": {
+        "ORG_LABEL": "zebegna"
+      },
+      "issue_bug": {},
+      "issue_feature": {},
+      "issue_config": {
+        "ORG": "zebegna"
+      },
+      "pull_request": {}
     }
   }
 }
